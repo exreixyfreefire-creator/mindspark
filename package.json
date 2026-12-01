@@ -1,0 +1,36 @@
+{
+  "name": "al-study-hub-pro",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Sri Lankan G.C.E. A/L Science & Maths Study Hub Pro — Offline-First Liquid-Glass Fullscreen PWA with Google Auth, 2027/2028/2029 Countdown, Telegram Group Auto-Importer, Admin Live Editor & Gemini AI",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@google/genai": "^0.14.0",
+    "firebase": "^10.14.1",
+    "lucide-react": "^0.454.0",
+    "next": "14.2.15",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.16.10",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.2"
+  },
+  "browserslist": [
+    "iOS >= 12",
+    "Safari >= 12",
+    "Chrome >= 60",
+    "Android >= 6",
+    "not dead"
+  ]
+}

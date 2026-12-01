@@ -1,0 +1,155 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(148, 163, 184, 0.28);
+  --glass-blur: 14px;
+  --app-font: var(--font-jakarta), var(--font-sinhala-sans), system-ui, sans-serif;
+}
+
+.dark {
+  --glass-bg: rgba(15, 23, 42, 0.82);
+  --glass-border: rgba(148, 163, 184, 0.18);
+}
+
+html,
+body {
+  font-family: var(--app-font);
+  min-height: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Liquid-Glass Card with Legacy Device Fallback (iOS 12 / Android 6) */
+.glass-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+}
+
+.dark .glass-card {
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+
+.card-hover:hover {
+  transform: translateY(-2px);
+  border-color: rgba(14, 165, 233, 0.45);
+  box-shadow: 0 14px 36px rgba(14, 165, 233, 0.14);
+}
+
+/* Tactile Spring Click Feedback on ALL Buttons & Interactive Links */
+button,
+a[href] {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    opacity 180ms ease,
+    box-shadow 180ms ease;
+}
+
+button:active:not(:disabled),
+a[href]:active {
+  transform: scale(0.96);
+}
+
+@supports (backdrop-filter: blur(8px)) or (-webkit-backdrop-filter: blur(8px)) {
+  .glass-enabled .glass-card {
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+  }
+}
+
+.glass-off .glass-card {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: #ffffff;
+}
+
+.dark.glass-off .glass-card {
+  background: #0f172a;
+}
+
+/* Keyframes for Smooth Page, Card, Modal & Ambient Animations */
+@keyframes tabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.93) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pulseSoft {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(14, 165, 233, 0);
+  }
+}
+
+.animate-tab-enter {
+  animation: tabEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-pulse-soft {
+  animation: pulseSoft 2.4s infinite;
+}
+
+/* Animation Controls in Settings (Full / Reduced / Off) */
+.anim-off *,
+.anim-off *::before,
+.anim-off *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+.anim-reduced *,
+.anim-reduced *::before,
+.anim-reduced *::after {
+  transition-duration: 90ms !important;
+  animation-duration: 120ms !important;
+}
+
+/* Ambient Study Gradient Canvas */
+.study-canvas {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(14, 165, 233, 0.14), transparent 40%),
+    radial-gradient(circle at 88% 15%, rgba(16, 185, 129, 0.12), transparent 42%),
+    radial-gradient(circle at 50% 92%, rgba(168, 85, 247, 0.1), transparent 45%),
+    #f8fafc;
+}
+
+.dark .study-canvas {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(14, 165, 233, 0.18), transparent 42%),
+    radial-gradient(circle at 88% 15%, rgba(16, 185, 129, 0.14), transparent 40%),
+    radial-gradient(circle at 50% 92%, rgba(168, 85, 247, 0.14), transparent 45%),
+    #060b18;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
