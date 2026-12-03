@@ -20,6 +20,7 @@ export interface UserSession {
   id: string;
   name: string;
   email?: string;
+  phone?: string;
   photoURL?: string;
   provider: AuthProvider;
   role: 'student' | 'admin';
@@ -159,6 +160,7 @@ export interface AnalyticsSummary {
     id: string;
     name: string;
     contact: string;
+    phone?: string;
     provider: string;
     batch: BatchYear;
     stream: string;

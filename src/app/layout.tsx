@@ -1,24 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import {
-  Plus_Jakarta_Sans,
-  Inter,
-  Poppins,
-  Outfit,
-  JetBrains_Mono,
-  Noto_Sans_Sinhala,
-  Abhaya_Libre,
-  Noto_Serif_Sinhala,
-} from 'next/font/google';
 import './globals.css';
-
-const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--font-jakarta', display: 'swap' });
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
-const poppins = Poppins({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-poppins', display: 'swap' });
-const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit', display: 'swap' });
-const jetbrains = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jetbrains', display: 'swap' });
-const sinhalaSans = Noto_Sans_Sinhala({ subsets: ['sinhala'], weight: ['400', '500', '600', '700'], variable: '--font-sinhala-sans', display: 'swap' });
-const abhaya = Abhaya_Libre({ subsets: ['sinhala'], weight: ['400', '600', '700'], variable: '--font-abhaya', display: 'swap' });
-const sinhalaSerif = Noto_Serif_Sinhala({ subsets: ['sinhala'], weight: ['400', '600', '700'], variable: '--font-sinhala-serif', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Mind Spark — Sri Lanka A/L Science & Maths',
@@ -52,13 +33,17 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
+const GOOGLE_FONTS_URL =
+  'https://fonts.googleapis.com/css2?family=Abhaya+Libre:wght@400;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Sinhala:wght@400;500;600;700&family=Noto+Serif+Sinhala:wght@400;600;700&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap';
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${jakarta.variable} ${inter.variable} ${poppins.variable} ${outfit.variable} ${jetbrains.variable} ${sinhalaSans.variable} ${abhaya.variable} ${sinhalaSerif.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href={GOOGLE_FONTS_URL} rel="stylesheet" />
+      </head>
       <body className="antialiased selection:bg-sky-500/30">{children}</body>
     </html>
   );

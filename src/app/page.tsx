@@ -11,7 +11,6 @@ import {
   Settings,
   Wifi,
   WifiOff,
-  Users,
   BarChart3,
   ShieldCheck,
   CloudUpload,
@@ -68,12 +67,19 @@ const FONT_VAR_MAP: Record<FontChoice, string> = {
   monoStudy: 'var(--font-jetbrains), var(--font-sinhala-sans), monospace',
 };
 
+function WhatsAppIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M16.004 2.667C8.64 2.667 2.667 8.64 2.667 16c0 2.353.615 4.651 1.784 6.673L2.667 29.333l6.835-1.751A13.28 13.28 0 0 0 16.004 29.333C23.368 29.333 29.333 23.36 29.333 16S23.368 2.667 16.004 2.667zm7.768 18.789c-.324.912-1.883 1.744-2.616 1.853-.669.099-1.517.14-2.448-.154-.563-.179-1.288-.418-2.212-.819-3.892-1.681-6.433-5.616-6.628-5.875-.194-.259-1.584-2.109-1.584-4.024 0-1.915 1.003-2.857 1.359-3.246.356-.389.778-.486 1.037-.486.259 0 .518.003.745.014.239.012.56-.091.876.669.324.778 1.102 2.693 1.199 2.888.097.194.162.421.032.68-.13.259-.194.421-.389.648-.194.227-.409.507-.583.68-.194.194-.396.405-.17.794.227.389 1.007 1.662 2.163 2.692 1.486 1.325 2.739 1.736 3.128 1.93.389.194.616.162.843-.097.227-.259.972-1.134 1.231-1.523.259-.389.518-.324.875-.194.356.13 2.268 1.07 2.657 1.264.389.194.648.292.745.454.097.162.097.94-.227 1.852z" />
+    </svg>
+  );
+}
+
 export default function HomePage() {
   const [hydrated, setHydrated] = useState(false);
   const [session, setSession] = useState<UserSession | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [isOnline, setIsOnline] = useState(true);
-  const [totalStudents, setTotalStudents] = useState<number | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [schedule, setSchedule] = useState<ScheduleTask[]>([]);
@@ -87,21 +93,6 @@ export default function HomePage() {
   const triggerAlarmSound = useCallback(() => {
     playReminderSound(settings.reminderSound || 'classic_bell', settings.reminderVolume ?? 0.9);
   }, [settings.reminderSound, settings.reminderVolume]);
-
-  const fetchStudentCount = useCallback(async () => {
-    if (typeof navigator === 'undefined' || !navigator.onLine) return;
-    try {
-      const res = await fetch('/api/analytics', { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data?.totalUsers === 'number') {
-          setTotalStudents(data.totalUsers);
-        }
-      }
-    } catch {
-      // ignore offline
-    }
-  }, []);
 
   const pullLatestAdminContent = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.onLine) return;
@@ -146,8 +137,8 @@ export default function HomePage() {
     setAdminBundle({ ...DEFAULT_ADMIN_BUNDLE, ...savedBundle });
     setHydrated(true);
 
-    await Promise.all([pullLatestAdminContent(), fetchStudentCount()]);
-  }, [pullLatestAdminContent, fetchStudentCount]);
+    await pullLatestAdminContent();
+  }, [pullLatestAdminContent]);
 
   useEffect(() => {
     loadAllLocalData();
@@ -156,7 +147,6 @@ export default function HomePage() {
       const onOnline = () => {
         setIsOnline(true);
         pullLatestAdminContent();
-        fetchStudentCount();
       };
       const onOffline = () => setIsOnline(false);
       window.addEventListener('online', onOnline);
@@ -171,7 +161,7 @@ export default function HomePage() {
         window.removeEventListener('offline', onOffline);
       };
     }
-  }, [loadAllLocalData, pullLatestAdminContent, fetchStudentCount]);
+  }, [loadAllLocalData, pullLatestAdminContent]);
 
   // Live background sync so student devices reflect Admin edits immediately
   useEffect(() => {
@@ -181,16 +171,6 @@ export default function HomePage() {
     }, 25000);
     return () => clearInterval(id);
   }, [isOnline, session, pullLatestAdminContent]);
-
-  // Refresh real registered student count from Admin Analytics
-  useEffect(() => {
-    if (!isOnline || !session) return;
-    fetchStudentCount();
-    const id = setInterval(() => {
-      fetchStudentCount();
-    }, 60000);
-    return () => clearInterval(id);
-  }, [isOnline, session, fetchStudentCount]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -300,7 +280,6 @@ export default function HomePage() {
           };
           setSettings(updatedSettings);
           await dbSet('settings', updatedSettings);
-          fetchStudentCount();
         }}
       />
     );
@@ -389,14 +368,15 @@ export default function HomePage() {
               {isOnline ? t.onlinePill : t.offlinePill}
             </span>
 
-            {isOnline && totalStudents !== null && (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-semibold">
-                <Users className="w-3.5 h-3.5" />{' '}
-                {totalStudents === 1
-                  ? '1 Student Trusts Us'
-                  : `${totalStudents} Students Trust Us`}
-              </span>
-            )}
+            <a
+              href="https://wa.me/94762901453?text=Hello%20Admin%20Januzz%2C%20I%20need%20help%20with%20Mind%20Spark"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#128C7E] dark:text-[#25D366] border border-[#25D366]/35 shadow-sm"
+            >
+              <WhatsAppIcon className="w-3.5 h-3.5" />
+              Contact Admin Januzz
+            </a>
           </div>
 
           {isAdmin && (

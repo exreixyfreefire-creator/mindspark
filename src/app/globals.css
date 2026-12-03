@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 :root {
+  --font-jakarta: 'Plus Jakarta Sans';
+  --font-inter: 'Inter';
+  --font-poppins: 'Poppins';
+  --font-outfit: 'Outfit';
+  --font-jetbrains: 'JetBrains Mono';
+  --font-sinhala-sans: 'Noto Sans Sinhala';
+  --font-abhaya: 'Abhaya Libre';
+  --font-sinhala-serif: 'Noto Serif Sinhala';
   --glass-bg: rgba(255, 255, 255, 0.88);
   --glass-border: rgba(148, 163, 184, 0.28);
   --glass-blur: 14px;

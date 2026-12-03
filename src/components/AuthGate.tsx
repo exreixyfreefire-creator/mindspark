@@ -10,6 +10,7 @@ import {
   User,
   Calendar,
   BookOpen,
+  Phone,
 } from 'lucide-react';
 import type { StudentBatchYear, UserSession } from '@/lib/types';
 import {
@@ -28,6 +29,91 @@ const REGISTERED_USERS_KEY = 'mindspark_registered_accounts_v1';
 const PENDING_SIGNUP_KEY = 'mindspark_pending_google_signup';
 const DUPLICATE_EMAIL_MSG =
   'You have logged in before! So try another email or log in with your current email.';
+
+const BANNED_FAKE_NAMES = new Set([
+  'abc',
+  'abcd',
+  'abcde',
+  'abcdef',
+  'abcdefg',
+  'asdf',
+  'asdfg',
+  'asdfgh',
+  'qwerty',
+  'qwert',
+  'zxcv',
+  'zxcvb',
+  'test',
+  'testing',
+  'demo',
+  'admin',
+  'user',
+  'student',
+  'name',
+  'yourname',
+  'fullname',
+  'fake',
+  'none',
+  'null',
+  'unknown',
+  'xyz',
+  'wxyz',
+  'aaaa',
+  'bbbb',
+  'cccc',
+  'xxxx',
+]);
+
+function validateRealName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.length < 3) {
+    return 'Please enter your real full name (at least 3 letters).';
+  }
+  // Only letters (English/Sinhala/Tamil Unicode), spaces, dots, hyphens, apostrophes
+  if (!/^[\p{L}\s.'-]+$/u.test(trimmed)) {
+    return 'Please enter a valid name without numbers or special symbols.';
+  }
+
+  const compact = trimmed.toLowerCase().replace(/[\s.'-]+/g, '');
+  if (compact.length < 3) {
+    return 'Please enter your real full name.';
+  }
+
+  // Reject banned fake/placeholder names
+  if (BANNED_FAKE_NAMES.has(compact)) {
+    return "Please enter your real full name. Random or fake names like 'abcd' are not allowed.";
+  }
+
+  // Reject 3+ identical repeated characters like "aaa", "bbbb", "xxxx"
+  if (/(.)\1{2,}/.test(compact)) {
+    return 'Please enter your real full name. Repeated random letters are not allowed.';
+  }
+
+  // Reject keyboard/alphabet sequences of length 4+ like "abcd", "bcde", "cdef", "qwer", "asdf", "zxcv"
+  const sequences = [
+    'abcdefghijklmnopqrstuvwxyz',
+    'zyxwvutsrqponmlkjihgfedcba',
+    'qwertyuiop',
+    'asdfghjkl',
+    'zxcvbnm',
+  ];
+  for (const seq of sequences) {
+    for (let i = 0; i <= compact.length - 4; i++) {
+      const sub = compact.slice(i, i + 4);
+      if (seq.includes(sub)) {
+        return "Please enter your real full name. Random or fake names like 'abcd' are not allowed.";
+      }
+    }
+  }
+
+  // Reject names with only 1-2 unique characters (e.g. "abab", "ababab")
+  const uniqueChars = new Set(compact.split(''));
+  if (uniqueChars.size < 3 && compact.length >= 4) {
+    return 'Please enter your real full name.';
+  }
+
+  return null;
+}
 
 function getStoredAccounts(): Record<string, UserSession> {
   if (typeof window === 'undefined') return {};
@@ -80,6 +166,7 @@ function TikTokIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
 export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [batch, setBatch] = useState<StudentBatchYear | ''>('');
   const [stream, setStream] = useState<'bio' | 'maths' | ''>('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -90,21 +177,26 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [adminPass, setAdminPass] = useState('');
   const [adminError, setAdminError] = useState('');
 
-  const isSignupComplete = name.trim().length >= 2 && batch !== '' && stream !== '';
+  const isSignupComplete = validateRealName(name) === null && batch !== '' && stream !== '';
 
-  const trackUserAnalytics = (session: UserSession) => {
-    fetch('/api/analytics', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: session.id,
-        name: session.name,
-        contact: session.email || '-',
-        provider: session.provider,
-        batch: session.batch,
-        stream: session.stream,
-      }),
-    }).catch(() => {});
+  const trackUserAnalytics = async (session: UserSession) => {
+    try {
+      await fetch('/api/analytics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: session.id,
+          name: session.name,
+          contact: session.email || '-',
+          phone: session.phone || '',
+          provider: session.provider,
+          batch: session.batch,
+          stream: session.stream,
+        }),
+      });
+    } catch {
+      // ignore offline
+    }
   };
 
   useEffect(() => {
@@ -124,6 +216,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
         const pending = JSON.parse(pendingRaw) as {
           name: string;
+          phone?: string;
           batch: StudentBatchYear;
           stream: 'bio' | 'maths';
         };
@@ -132,6 +225,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
           id: res.uid,
           name: pending.name || res.name,
           email: res.email,
+          phone: pending.phone || '',
           photoURL: res.photoURL,
           provider: 'google',
           role: 'student',
@@ -141,8 +235,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
           lastActiveAt: now,
         };
         saveStoredAccount(res.email, session);
-        await saveUserProfileCloud(session);
-        trackUserAnalytics(session);
+        await Promise.all([saveUserProfileCloud(session), trackUserAnalytics(session)]);
         onAuthenticated(session);
       } else {
         const cloudUser = await findUserProfileCloud(res.uid, res.email);
@@ -151,7 +244,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         if (existing) {
           const updated = { ...existing, id: res.uid, lastActiveAt: new Date().toISOString() };
           saveStoredAccount(res.email, updated);
-          trackUserAnalytics(updated);
+          await Promise.all([saveUserProfileCloud(updated), trackUserAnalytics(updated)]);
           onAuthenticated(updated);
         } else {
           setErrorMsg("This Google account is not registered yet. Can't Log In? Register First.");
@@ -163,8 +256,9 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
   const handleGoogleSignUp = async () => {
     setErrorMsg(null);
-    if (!name.trim() || name.trim().length < 2) {
-      setErrorMsg('Please enter your full name.');
+    const nameErr = validateRealName(name);
+    if (nameErr) {
+      setErrorMsg(nameErr);
       return;
     }
     if (!batch) {
@@ -182,11 +276,13 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       return;
     }
 
+    const cleanedPhone = phone.trim();
+
     setLoading(true);
     try {
       window.sessionStorage.setItem(
         PENDING_SIGNUP_KEY,
-        JSON.stringify({ name: name.trim(), batch, stream })
+        JSON.stringify({ name: name.trim(), phone: cleanedPhone, batch, stream })
       );
       const res = await signInWithGoogleFirebase();
       window.sessionStorage.removeItem(PENDING_SIGNUP_KEY);
@@ -204,6 +300,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         id: res.uid,
         name: name.trim(),
         email: res.email,
+        phone: cleanedPhone,
         photoURL: res.photoURL,
         provider: 'google',
         role: 'student',
@@ -214,8 +311,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       };
 
       saveStoredAccount(res.email, session);
-      await saveUserProfileCloud(session);
-      trackUserAnalytics(session);
+      await Promise.all([saveUserProfileCloud(session), trackUserAnalytics(session)]);
       onAuthenticated(session);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google Sign-Up cancelled';
@@ -245,7 +341,6 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     setLoading(true);
     try {
       const res = await signInWithGoogleFirebase();
-      // Check Cloud (Firestore + Google Sheets) FIRST so cross-device login (Laptop <-> iPhone <-> Android) works seamlessly!
       const cloudExisting = await findUserProfileCloud(res.uid, res.email);
       const localExisting = getStoredAccounts()[res.email.toLowerCase()];
       const existing = cloudExisting || localExisting;
@@ -262,8 +357,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         lastActiveAt: new Date().toISOString(),
       };
       saveStoredAccount(res.email, session);
-      await saveUserProfileCloud(session);
-      trackUserAnalytics(session);
+      await Promise.all([saveUserProfileCloud(session), trackUserAnalytics(session)]);
       onAuthenticated(session);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Google Log-In failed';
@@ -359,6 +453,23 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  className="w-full px-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/70 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-emerald-500" /> Phone Number{' '}
+                  <span className="text-[11px] font-normal text-slate-400">(Optional)</span>
+                </label>
+                <input
+                  type="tel"
+                  placeholder="07X XXX XXXX (Optional)"
+                  value={phone}
+                  onChange={(e) => {
+                    setPhone(e.target.value);
                     setErrorMsg(null);
                   }}
                   className="w-full px-4 py-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-300/70 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"

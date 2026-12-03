@@ -1,5 +1,5 @@
 /**
- * Google Sheets Backend for A/L Study Hub Pro (EXJR-style Chunked JSON + User Analytics)
+ * Google Sheets Backend for Mind Spark (EXJR-style Chunked JSON + Permanent Student Analytics)
  * Deploy as Web App: Execute as "Me", Who has access: "Anyone".
  * Paste the Web App URL into GOOGLE_SHEETS_WEBHOOK_URL in Vercel / .env.local.
  */
@@ -14,7 +14,7 @@ function getOrCreateSheet(name) {
   if (!sheet) {
     sheet = ss.insertSheet(name);
     if (name === USERS_SHEET) {
-      sheet.appendRow(['id', 'name', 'contact', 'provider', 'batch', 'stream', 'lastActiveAt']);
+      sheet.appendRow(['id', 'name', 'contact', 'provider', 'batch', 'stream', 'lastActiveAt', 'phone']);
     }
   }
   return sheet;
@@ -46,9 +46,10 @@ function doGet(e) {
         name: rows[i][1],
         contact: rows[i][2],
         provider: rows[i][3],
-        batch: String(rows[i][4] || '2026'),
+        batch: String(rows[i][4] || '2027'),
         stream: rows[i][5] || 'bio',
         lastActiveAt: rows[i][6] || new Date().toISOString(),
+        phone: rows[i][7] ? String(rows[i][7]) : '',
       });
     }
     return ContentService.createTextOutput(JSON.stringify({ users: users }))
@@ -86,6 +87,9 @@ function doPost(e) {
       const sameEmail = incomingEmail && incomingEmail !== '-' && rowEmail === incomingEmail;
       if (rows[i][0] === u.id || sameEmail) {
         sheet.getRange(i + 1, 7).setValue(u.lastActiveAt || new Date().toISOString());
+        if (u.phone && !rows[i][7]) {
+          sheet.getRange(i + 1, 8).setValue(String(u.phone));
+        }
         return ContentService.createTextOutput(JSON.stringify({ updated: true }))
           .setMimeType(ContentService.MimeType.JSON);
       }
@@ -98,6 +102,7 @@ function doPost(e) {
       u.batch || '2027',
       u.stream || 'bio',
       u.lastActiveAt || new Date().toISOString(),
+      u.phone ? String(u.phone) : '',
     ]);
     return ContentService.createTextOutput(JSON.stringify({ created: true }))
       .setMimeType(ContentService.MimeType.JSON);

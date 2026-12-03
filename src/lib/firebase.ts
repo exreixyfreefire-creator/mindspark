@@ -7,7 +7,15 @@ import {
   getRedirectResult,
   type Auth,
 } from 'firebase/auth';
-import { getFirestore, doc, getDoc, setDoc, type Firestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  getDocs,
+  type Firestore,
+} from 'firebase/firestore';
 import type { AdminContentBundle, UserSession } from './types';
 
 const firebaseConfig = {
@@ -43,7 +51,7 @@ export interface GoogleAuthResult {
 export async function signInWithGoogleFirebase(): Promise<GoogleAuthResult> {
   if (!auth) {
     throw new Error(
-      'Firebase Auth වින්‍යාස කර නැත. Vercel / .env.local හි NEXT_PUBLIC_FIREBASE_* Keys 6 නිවැරදිව ඇතුළත් කරන්න.'
+      'Firebase Auth is not configured. Please add NEXT_PUBLIC_FIREBASE_* keys in Vercel / .env.local.'
     );
   }
 
@@ -93,8 +101,8 @@ function normalizeEmailKey(email: string): string {
 }
 
 /**
- * Cross-device Cloud Account Sync: saves registered student profile to Firestore
- * so logging in on iPhone, Android, or Laptop with the same Google email works instantly!
+ * Cross-device Cloud Account Sync: saves registered student profile permanently to Firestore
+ * so logging in on iPhone, Android, or Laptop works seamlessly and Admin Analytics never loses data.
  */
 export async function saveUserProfileCloud(session: UserSession): Promise<boolean> {
   if (!db) return false;
@@ -148,6 +156,7 @@ export async function findUserProfileCloud(
             id: uid || found.id,
             name: found.name || 'A/L Student',
             email,
+            phone: found.phone || '',
             provider: 'google',
             role: 'student',
             batch: found.batch || '2027',
@@ -163,6 +172,35 @@ export async function findUserProfileCloud(
   }
 
   return null;
+}
+
+/**
+ * Fetch ALL permanently stored student profiles from Firestore for Admin Analytics.
+ */
+export async function fetchAllUserProfilesCloud(): Promise<UserSession[]> {
+  if (!db) return [];
+  const results: UserSession[] = [];
+  try {
+    const [emailSnap, uidSnap] = await Promise.all([
+      getDocs(collection(db, 'student_profiles_email')).catch(() => null),
+      getDocs(collection(db, 'student_profiles_uid')).catch(() => null),
+    ]);
+    if (emailSnap) {
+      emailSnap.forEach((d) => {
+        const data = d.data() as UserSession;
+        if (data && data.role !== 'admin') results.push(data);
+      });
+    }
+    if (uidSnap) {
+      uidSnap.forEach((d) => {
+        const data = d.data() as UserSession;
+        if (data && data.role !== 'admin') results.push(data);
+      });
+    }
+  } catch {
+    // ignore
+  }
+  return results;
 }
 
 export async function fetchCloudContentBundle(): Promise<AdminContentBundle | null> {
