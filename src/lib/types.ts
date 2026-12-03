@@ -56,6 +56,11 @@ export interface CustomGameQuestion {
   options: string[];
   correctIndex: number;
   explanation: string;
+  translations?: {
+    si?: { question: string; options: string[]; explanation: string };
+    en?: { question: string; options: string[]; explanation: string };
+    ta?: { question: string; options: string[]; explanation: string };
+  };
 }
 
 export interface TabPresetItem {
@@ -76,6 +81,9 @@ export interface TeacherProfile {
   order: number;
   accentColor: string;
   bio: string;
+  websiteName?: string;
+  websiteUrl?: string;
+  youtubeUrl?: string;
 }
 
 export interface ScheduleTask {

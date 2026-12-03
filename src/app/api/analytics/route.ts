@@ -14,6 +14,31 @@ interface TrackedUser {
 const VALID_BATCHES: BatchYear[] = ['2026', '2027', '2028', '2029'];
 const usersMap = new Map<string, TrackedUser>();
 
+function normalizeContact(contact?: string): string {
+  const cleaned = (contact || '').trim().toLowerCase();
+  return cleaned && cleaned !== '-' ? cleaned : '';
+}
+
+function deduplicateUsers(users: TrackedUser[]): TrackedUser[] {
+  const byKey = new Map<string, TrackedUser>();
+  for (const u of users) {
+    const emailKey = normalizeContact(u.contact);
+    const key = emailKey ? `email:${emailKey}` : `id:${u.id}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, u);
+    } else {
+      // Keep the most recent activity timestamp without duplicating the same email
+      const isNewer = (u.lastActiveAt || '') > (existing.lastActiveAt || '');
+      byKey.set(key, {
+        ...existing,
+        lastActiveAt: isNewer ? u.lastActiveAt : existing.lastActiveAt,
+      });
+    }
+  }
+  return Array.from(byKey.values());
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as Partial<TrackedUser>;
@@ -23,16 +48,20 @@ export async function POST(req: NextRequest) {
     const batch: BatchYear = VALID_BATCHES.includes(body.batch as BatchYear)
       ? (body.batch as BatchYear)
       : '2027';
+    const emailKey = normalizeContact(body.contact);
+    const mapKey = emailKey ? `email:${emailKey}` : `id:${body.id}`;
+    const existing = usersMap.get(mapKey);
+
     const entry: TrackedUser = {
-      id: body.id,
-      name: body.name || 'A/L Student',
-      contact: body.contact || '-',
-      provider: body.provider || 'google',
-      batch,
-      stream: body.stream === 'maths' ? 'maths' : 'bio',
+      id: existing?.id || body.id,
+      name: existing?.name || body.name || 'A/L Student',
+      contact: body.contact || existing?.contact || '-',
+      provider: existing?.provider || body.provider || 'google',
+      batch: existing?.batch || batch,
+      stream: existing?.stream || (body.stream === 'maths' ? 'maths' : 'bio'),
       lastActiveAt: new Date().toISOString(),
     };
-    usersMap.set(entry.id, entry);
+    usersMap.set(mapKey, entry);
 
     const webhook = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
     if (webhook) {
@@ -59,12 +88,14 @@ export async function GET() {
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data?.users) && data.users.length > 0) {
-          allUsers = data.users as TrackedUser[];
+          allUsers = deduplicateUsers(data.users as TrackedUser[]);
         }
       }
     } catch {
       // use in-memory
     }
+  } else {
+    allUsers = deduplicateUsers(allUsers);
   }
 
   const now = Date.now();

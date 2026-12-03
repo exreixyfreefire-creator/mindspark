@@ -11,6 +11,8 @@ import {
   Plus,
   X,
   CheckCircle2,
+  Languages,
+  Sparkles,
 } from 'lucide-react';
 import type {
   AdminContentBundle,
@@ -19,6 +21,11 @@ import type {
   SubjectId,
 } from '@/lib/types';
 import { SUBJECT_META } from '@/lib/i18n';
+import {
+  getBuiltInCycleQuestions,
+  getCurrentThreeDayCycle,
+} from '@/lib/gameQuestionsBank';
+import { dbGet, dbSet } from '@/lib/db';
 
 interface GamesTabProps {
   language: Language;
@@ -28,104 +35,13 @@ interface GamesTabProps {
   onPlaySound: () => void;
 }
 
-const BUILTIN_QUESTIONS: CustomGameQuestion[] = [
-  // Formula & Trig Sprint
-  {
-    id: 'g-trig-1',
-    game: 'formula_sprint',
-    subject: 'maths',
-    question: 'sin(2A) in terms of t = tan(A) is:',
-    options: ['2t / (1 + t²)', '(1 - t²) / (1 + t²)', '2t / (1 - t²)', '1 / (1 + t²)'],
-    correctIndex: 0,
-    explanation: 'sin(2A) = 2tanA / (1 + tan²A) = 2t / (1 + t²).',
-  },
-  {
-    id: 'g-trig-2',
-    game: 'formula_sprint',
-    subject: 'maths',
-    question: 'General solution of cos(θ) = cos(α) is:',
-    options: ['nπ + (-1)ⁿα', '2nπ ± α', 'nπ + α', '2nπ + α'],
-    correctIndex: 1,
-    explanation: 'For cosine, θ = 2nπ ± α where n ∈ ℤ.',
-  },
-  {
-    id: 'g-phy-1',
-    game: 'formula_sprint',
-    subject: 'physics',
-    question: 'Energy stored in a charged capacitor C at voltage V:',
-    options: ['CV²', '½CV²', '½CV', 'Q²C'],
-    correctIndex: 1,
-    explanation: 'E = ½QV = ½CV² = Q² / 2C.',
-  },
-  {
-    id: 'g-phy-2',
-    game: 'formula_sprint',
-    subject: 'physics',
-    question: 'Diffraction grating maxima condition:',
-    options: ['d cosθ = nλ', 'd sinθ = nλ', 'λ sinθ = nd', 'd tanθ = nλ'],
-    correctIndex: 1,
-    explanation: 'Constructive interference occurs when d sinθ = nλ.',
-  },
-  // Organic Reagent Match
-  {
-    id: 'g-org-1',
-    game: 'organic_match',
-    subject: 'chemistry',
-    question: 'Convert R-CH₂OH (1° Alcohol) → R-CHO (Aldehyde) without over-oxidation:',
-    options: ['KMnO₄ / H⁺', 'PCC / CH₂Cl₂', 'LiAlH₄', 'Conc. H₂SO₄, 170°C'],
-    correctIndex: 1,
-    explanation: 'PCC (Pyridinium chlorochromate) stops oxidation cleanly at the aldehyde stage.',
-  },
-  {
-    id: 'g-org-2',
-    game: 'organic_match',
-    subject: 'chemistry',
-    question: 'Convert Aniline (Ar-NH₂) → Benzene Diazonium Chloride (Ar-N₂⁺Cl⁻):',
-    options: ['HNO₃ / H₂SO₄', 'NaNO₂ / HCl at 0–5°C', 'KCN / EtOH', 'Br₂ / FeBr₃'],
-    correctIndex: 1,
-    explanation: 'Diazotization requires NaNO₂ + HCl kept ice-cold at 0–5°C.',
-  },
-  {
-    id: 'g-org-3',
-    game: 'organic_match',
-    subject: 'chemistry',
-    question: 'Which reagent gives a bright yellow precipitate (CHI₃) with CH₃CO-R?',
-    options: ['Tollen’s Reagent', 'Lucas Reagent', 'I₂ / NaOH (Iodoform)', '2,4-DNP'],
-    correctIndex: 2,
-    explanation: 'Methyl ketones and ethanol/CH₃CH(OH)R give yellow CHI₃↓ with I₂/NaOH.',
-  },
-  // Bio & Physics True/False Lightning
-  {
-    id: 'g-tf-1',
-    game: 'true_false',
-    subject: 'bio',
-    question: 'In C4 plants, PEP carboxylase fixes CO₂ first inside mesophyll cells.',
-    options: ['True (සත්‍යයි)', 'False (අසත්‍යයි)'],
-    correctIndex: 0,
-    explanation: 'True! PEP carboxylase fixes CO₂ into oxaloacetate in mesophyll cells.',
-  },
-  {
-    id: 'g-tf-2',
-    game: 'true_false',
-    subject: 'bio',
-    question: 'Pure water at standard atmospheric pressure has a Water Potential Ψw = -1 MPa.',
-    options: ['True (සත්‍යයි)', 'False (අසත්‍යයි)'],
-    correctIndex: 1,
-    explanation: 'False! Pure water has the maximum water potential: Ψw = 0 MPa.',
-  },
-  {
-    id: 'g-tf-3',
-    game: 'true_false',
-    subject: 'physics',
-    question: 'In the Photoelectric Effect, increasing light intensity increases the maximum kinetic energy of photoelectrons.',
-    options: ['True (සත්‍යයි)', 'False (අසත්‍යයි)'],
-    correctIndex: 1,
-    explanation: 'False! Maximum KE depends only on frequency (hf = Φ + KE_max); intensity changes photocurrent.',
-  },
+const GAME_LANG_OPTIONS: Array<{ id: Language; label: string }> = [
+  { id: 'si', label: 'සිංහල' },
+  { id: 'en', label: 'English' },
+  { id: 'ta', label: 'தமிழ்' },
 ];
 
 export default function GamesTab({
-  language,
   bundle,
   isAdmin,
   onUpdateBundle,
@@ -134,6 +50,16 @@ export default function GamesTab({
   const [activeGame, setActiveGame] = useState<'formula_sprint' | 'organic_match' | 'true_false'>(
     'formula_sprint'
   );
+  // Default Study Games question language is Sinhala ('si') as requested
+  const [gameLang, setGameLang] = useState<Language>('si');
+  const [showLangMenu, setShowLangMenu] = useState(false);
+
+  const [{ cycleId, nextRefreshAt }] = useState(() => getCurrentThreeDayCycle());
+  const [autoQuestions, setAutoQuestions] = useState<CustomGameQuestion[]>(() =>
+    getBuiltInCycleQuestions(getCurrentThreeDayCycle().cycleId)
+  );
+  const [autoSource, setAutoSource] = useState<'ai-auto' | 'rotating-bank'>('rotating-bank');
+
   const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
@@ -153,12 +79,73 @@ export default function GamesTab({
   const [correctIdx, setCorrectIdx] = useState(0);
   const [newExp, setNewExp] = useState('');
 
+  // Auto-load & cache fresh question set every 3 days (zero manual work)
+  useEffect(() => {
+    let active = true;
+    const cacheKey = `games_auto_cycle_${cycleId}`;
+
+    (async () => {
+      const cached = await dbGet<{
+        questions: CustomGameQuestion[];
+        source: 'ai-auto' | 'rotating-bank';
+      } | null>(cacheKey, null);
+
+      if (cached && Array.isArray(cached.questions) && cached.questions.length > 0) {
+        if (active) {
+          setAutoQuestions(cached.questions);
+          setAutoSource(cached.source || 'rotating-bank');
+        }
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const res = await fetch('/api/games-questions', { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (active && Array.isArray(data?.questions) && data.questions.length > 0) {
+              setAutoQuestions(data.questions);
+              setAutoSource(data.source || 'rotating-bank');
+              await dbSet(cacheKey, {
+                questions: data.questions,
+                source: data.source || 'rotating-bank',
+              });
+            }
+          }
+        } catch {
+          // Offline fallback already loaded from rotating 3-day bank
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [cycleId]);
+
   const allQuestions = useMemo(() => {
     const custom = bundle.customGameQuestions || [];
-    return [...custom, ...BUILTIN_QUESTIONS].filter((q) => q.game === activeGame);
-  }, [bundle.customGameQuestions, activeGame]);
+    return [...custom, ...autoQuestions].filter((q) => q.game === activeGame);
+  }, [bundle.customGameQuestions, autoQuestions, activeGame]);
 
   const currentQ = allQuestions[qIndex % Math.max(1, allQuestions.length)];
+
+  const localizedQ = useMemo(() => {
+    if (!currentQ) return null;
+    const tr = currentQ.translations?.[gameLang];
+    return {
+      question: tr?.question || currentQ.question,
+      options: tr?.options?.length ? tr.options : currentQ.options,
+      explanation: tr?.explanation || currentQ.explanation,
+    };
+  }, [currentQ, gameLang]);
+
+  const daysUntilNextSet = useMemo(() => {
+    const diffMs = Math.max(0, new Date(nextRefreshAt).getTime() - Date.now());
+    const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+    const hrs = Math.floor((diffMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+    return days > 0 ? `${days}d ${hrs}h` : `${Math.max(1, hrs)}h`;
+  }, [nextRefreshAt]);
 
   useEffect(() => {
     if (!playing) return;
@@ -233,6 +220,9 @@ export default function GamesTab({
     setShowAdd(false);
   };
 
+  const activeLangLabel =
+    GAME_LANG_OPTIONS.find((l) => l.id === gameLang)?.label || 'සිංහල';
+
   return (
     <div className="space-y-5 animate-tab-enter">
       {/* Header + Game Selector */}
@@ -244,18 +234,62 @@ export default function GamesTab({
             </div>
             <div>
               <h2 className="text-lg font-extrabold">
-                {language === 'si' ? 'A/L අධ්‍යාපනික ක්‍රීඩා (Study Games)' : 'A/L Study Mini-Games'}
+                {gameLang === 'si'
+                  ? 'A/L අධ්‍යාපනික ක්‍රීඩා (Study Games)'
+                  : gameLang === 'ta'
+                  ? 'A/L கல்வி விளையாட்டுகள் (Study Games)'
+                  : 'A/L Study Mini-Games'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Boost your recall speed for Trigonometry, Organic Reagents, Biology &amp; Physics
+              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                <span>Boost your recall speed for Maths, Physics, Chemistry &amp; Biology</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+                  <Sparkles className="w-3 h-3" />
+                  {autoSource === 'ai-auto' ? 'Auto-Updated' : '3-Day Auto Set'} • Next in {daysUntilNextSet}
+                </span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Compact Question Language Button (Default: Sinhala) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowLangMenu((v) => !v)}
+                className="px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 border border-sky-500/30 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <Languages className="w-3.5 h-3.5" />
+                Language: {activeLangLabel}
+              </button>
+
+              {showLangMenu && (
+                <div className="absolute right-0 mt-1.5 w-36 rounded-2xl glass-card shadow-xl border border-slate-300/60 dark:border-slate-700 p-1.5 z-30 animate-modal-pop">
+                  {GAME_LANG_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setGameLang(opt.id);
+                        setShowLangMenu(false);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 rounded-xl text-xs font-bold flex items-center justify-between ${
+                        gameLang === opt.id
+                          ? 'bg-sky-500 text-white'
+                          : 'hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {gameLang === opt.id && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <span className="px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-xs font-bold inline-flex items-center gap-1.5">
               <Trophy className="w-4 h-4" /> Best: {bestScore} pts
             </span>
+
             {isAdmin && (
               <button
                 type="button"
@@ -327,7 +361,7 @@ export default function GamesTab({
         </div>
 
         {!playing && timeLeft === 0 ? (
-          <div className="text-center py-8 space-y-3">
+          <div className="text-center py-8 space-y-3 animate-modal-pop">
             <Trophy className="w-12 h-12 text-amber-400 mx-auto" />
             <h3 className="text-xl font-extrabold">Time’s Up! Final Score: {score} pts</h3>
             <button
@@ -338,17 +372,17 @@ export default function GamesTab({
               Play Again
             </button>
           </div>
-        ) : currentQ ? (
-          <div className="space-y-4">
+        ) : currentQ && localizedQ ? (
+          <div key={`${currentQ.id}-${gameLang}`} className="space-y-4 animate-tab-enter">
             <span
               className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${SUBJECT_META[currentQ.subject].badgeBg}`}
             >
-              {SUBJECT_META[currentQ.subject][language]}
+              {SUBJECT_META[currentQ.subject][gameLang]}
             </span>
-            <h3 className="text-base sm:text-lg font-bold leading-snug">{currentQ.question}</h3>
+            <h3 className="text-base sm:text-lg font-bold leading-snug">{localizedQ.question}</h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {currentQ.options.map((opt, idx) => {
+              {localizedQ.options.map((opt, idx) => {
                 const isChosen = selectedOpt === idx;
                 const isCorrect = idx === currentQ.correctIndex;
                 let style =
@@ -359,7 +393,7 @@ export default function GamesTab({
                 }
                 return (
                   <button
-                    key={opt}
+                    key={`${idx}-${opt}`}
                     type="button"
                     onClick={() => {
                       if (!playing) setPlaying(true);
@@ -374,16 +408,20 @@ export default function GamesTab({
             </div>
 
             {selectedOpt !== null && (
-              <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex flex-wrap items-center justify-between gap-3 animate-modal-pop">
                 <p className="text-xs sm:text-sm font-medium flex-1">
-                  💡 {currentQ.explanation}
+                  💡 {localizedQ.explanation}
                 </p>
                 <button
                   type="button"
                   onClick={nextQuestion}
                   className="px-4 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold"
                 >
-                  Next Question →
+                  {gameLang === 'si'
+                    ? 'ඊළඟ ප්‍රශ්නය →'
+                    : gameLang === 'ta'
+                    ? 'அடுத்த கேள்வி →'
+                    : 'Next Question →'}
                 </button>
               </div>
             )}

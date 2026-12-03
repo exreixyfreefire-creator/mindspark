@@ -44,7 +44,7 @@ import AdminAnalyticsModal from '@/components/AdminAnalyticsModal';
 type TabId = 'dashboard' | 'recordings' | 'schedule' | 'studylog' | 'toolkit' | 'games' | 'settings';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  language: 'si',
+  language: 'en',
   theme: 'system',
   font: 'jakarta',
   glassIntensity: 2,
@@ -73,7 +73,7 @@ export default function HomePage() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
   const [isOnline, setIsOnline] = useState(true);
-  const [activeLearners, setActiveLearners] = useState(148);
+  const [totalStudents, setTotalStudents] = useState<number | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [schedule, setSchedule] = useState<ScheduleTask[]>([]);
@@ -87,6 +87,21 @@ export default function HomePage() {
   const triggerAlarmSound = useCallback(() => {
     playReminderSound(settings.reminderSound || 'classic_bell', settings.reminderVolume ?? 0.9);
   }, [settings.reminderSound, settings.reminderVolume]);
+
+  const fetchStudentCount = useCallback(async () => {
+    if (typeof navigator === 'undefined' || !navigator.onLine) return;
+    try {
+      const res = await fetch('/api/analytics', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.totalUsers === 'number') {
+          setTotalStudents(data.totalUsers);
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  }, []);
 
   const pullLatestAdminContent = useCallback(async () => {
     if (typeof navigator === 'undefined' || !navigator.onLine) return;
@@ -131,8 +146,8 @@ export default function HomePage() {
     setAdminBundle({ ...DEFAULT_ADMIN_BUNDLE, ...savedBundle });
     setHydrated(true);
 
-    await pullLatestAdminContent();
-  }, [pullLatestAdminContent]);
+    await Promise.all([pullLatestAdminContent(), fetchStudentCount()]);
+  }, [pullLatestAdminContent, fetchStudentCount]);
 
   useEffect(() => {
     loadAllLocalData();
@@ -141,6 +156,7 @@ export default function HomePage() {
       const onOnline = () => {
         setIsOnline(true);
         pullLatestAdminContent();
+        fetchStudentCount();
       };
       const onOffline = () => setIsOnline(false);
       window.addEventListener('online', onOnline);
@@ -155,7 +171,7 @@ export default function HomePage() {
         window.removeEventListener('offline', onOffline);
       };
     }
-  }, [loadAllLocalData, pullLatestAdminContent]);
+  }, [loadAllLocalData, pullLatestAdminContent, fetchStudentCount]);
 
   // Live background sync so student devices reflect Admin edits immediately
   useEffect(() => {
@@ -166,13 +182,15 @@ export default function HomePage() {
     return () => clearInterval(id);
   }, [isOnline, session, pullLatestAdminContent]);
 
+  // Refresh real registered student count from Admin Analytics
   useEffect(() => {
-    if (!isOnline) return;
+    if (!isOnline || !session) return;
+    fetchStudentCount();
     const id = setInterval(() => {
-      setActiveLearners((prev) => Math.max(95, prev + Math.floor(Math.random() * 5) - 2));
-    }, 12000);
+      fetchStudentCount();
+    }, 60000);
     return () => clearInterval(id);
-  }, [isOnline]);
+  }, [isOnline, session, fetchStudentCount]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -282,6 +300,7 @@ export default function HomePage() {
           };
           setSettings(updatedSettings);
           await dbSet('settings', updatedSettings);
+          fetchStudentCount();
         }}
       />
     );
@@ -370,9 +389,12 @@ export default function HomePage() {
               {isOnline ? t.onlinePill : t.offlinePill}
             </span>
 
-            {isOnline && (
+            {isOnline && totalStudents !== null && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 text-sky-700 dark:text-sky-300 text-xs font-semibold">
-                <Users className="w-3.5 h-3.5" /> {activeLearners} {t.activeStudents}
+                <Users className="w-3.5 h-3.5" />{' '}
+                {totalStudents === 1
+                  ? '1 Student Trusts Us'
+                  : `${totalStudents} Students Trust Us`}
               </span>
             )}
           </div>
@@ -396,7 +418,7 @@ export default function HomePage() {
         </header>
 
         {activeTab === 'dashboard' && (
-          <div className="animate-tab-enter">
+          <div key="dashboard" className="animate-tab-enter">
             <DashboardTab
               settings={settings}
               schedule={schedule}
@@ -412,7 +434,7 @@ export default function HomePage() {
         )}
 
         {activeTab === 'recordings' && (
-          <div className="animate-tab-enter">
+          <div key="recordings" className="animate-tab-enter">
             <RecordingsTab
               language={settings.language}
               bundle={adminBundle}
@@ -423,107 +445,117 @@ export default function HomePage() {
         )}
 
         {activeTab === 'schedule' && (
-          <ScheduleTab
-            language={settings.language}
-            tasks={schedule}
-            reminderSound={settings.reminderSound || 'classic_bell'}
-            onChangeSound={(sound) => {
-              const next = { ...settings, reminderSound: sound };
-              setSettings(next);
-              dbSet('settings', next);
-              playReminderSound(sound, settings.reminderVolume ?? 0.9);
-            }}
-            onAddTask={(task) => {
-              const next = [...schedule, task];
-              setSchedule(next);
-              dbSet('schedule', next);
-            }}
-            onToggleComplete={(id) => {
-              const next = schedule.map((s) =>
-                s.id === id ? { ...s, completed: !s.completed } : s
-              );
-              setSchedule(next);
-              dbSet('schedule', next);
-            }}
-            onToggleReminder={(id) => {
-              const next = schedule.map((s) =>
-                s.id === id ? { ...s, reminderEnabled: !s.reminderEnabled } : s
-              );
-              setSchedule(next);
-              dbSet('schedule', next);
-            }}
-            onDeleteTask={(id) => {
-              const next = schedule.filter((s) => s.id !== id);
-              setSchedule(next);
-              dbSet('schedule', next);
-            }}
-            onTestChime={triggerAlarmSound}
-          />
+          <div key="schedule" className="animate-tab-enter">
+            <ScheduleTab
+              language={settings.language}
+              tasks={schedule}
+              reminderSound={settings.reminderSound || 'classic_bell'}
+              onChangeSound={(sound) => {
+                const next = { ...settings, reminderSound: sound };
+                setSettings(next);
+                dbSet('settings', next);
+                playReminderSound(sound, settings.reminderVolume ?? 0.9);
+              }}
+              onAddTask={(task) => {
+                const next = [...schedule, task];
+                setSchedule(next);
+                dbSet('schedule', next);
+              }}
+              onToggleComplete={(id) => {
+                const next = schedule.map((s) =>
+                  s.id === id ? { ...s, completed: !s.completed } : s
+                );
+                setSchedule(next);
+                dbSet('schedule', next);
+              }}
+              onToggleReminder={(id) => {
+                const next = schedule.map((s) =>
+                  s.id === id ? { ...s, reminderEnabled: !s.reminderEnabled } : s
+                );
+                setSchedule(next);
+                dbSet('schedule', next);
+              }}
+              onDeleteTask={(id) => {
+                const next = schedule.filter((s) => s.id !== id);
+                setSchedule(next);
+                dbSet('schedule', next);
+              }}
+              onTestChime={triggerAlarmSound}
+            />
+          </div>
         )}
 
         {activeTab === 'studylog' && (
-          <StudyLogTab
-            language={settings.language}
-            logs={studyLogs}
-            onAddLog={(entry) => {
-              const next = [entry, ...studyLogs];
-              setStudyLogs(next);
-              dbSet('studyLogs', next);
-            }}
-            onPlayChime={triggerAlarmSound}
-          />
+          <div key="studylog" className="animate-tab-enter">
+            <StudyLogTab
+              language={settings.language}
+              logs={studyLogs}
+              onAddLog={(entry) => {
+                const next = [entry, ...studyLogs];
+                setStudyLogs(next);
+                dbSet('studyLogs', next);
+              }}
+              onPlayChime={triggerAlarmSound}
+            />
+          </div>
         )}
 
         {activeTab === 'toolkit' && (
-          <ToolkitTab
-            settings={settings}
-            isOnline={isOnline}
-            bundle={adminBundle}
-            isAdmin={isAdmin}
-            onUpdateBundle={handleUpdateAdminBundle}
-            syllabusProgress={syllabusProgress}
-            onToggleUnit={(unitId) => {
-              const next = { ...syllabusProgress, [unitId]: !syllabusProgress[unitId] };
-              setSyllabusProgress(next);
-              dbSet('syllabusProgress', next);
-            }}
-            pastPaperScores={pastPaperScores}
-            onAddScore={(score) => {
-              const next = [...pastPaperScores, score];
-              setPastPaperScores(next);
-              dbSet('pastPaperScores', next);
-            }}
-            onImportAiSchedule={(tasks) => {
-              const next = [...schedule, ...tasks];
-              setSchedule(next);
-              dbSet('schedule', next);
-            }}
-          />
+          <div key="toolkit" className="animate-tab-enter">
+            <ToolkitTab
+              settings={settings}
+              isOnline={isOnline}
+              bundle={adminBundle}
+              isAdmin={isAdmin}
+              onUpdateBundle={handleUpdateAdminBundle}
+              syllabusProgress={syllabusProgress}
+              onToggleUnit={(unitId) => {
+                const next = { ...syllabusProgress, [unitId]: !syllabusProgress[unitId] };
+                setSyllabusProgress(next);
+                dbSet('syllabusProgress', next);
+              }}
+              pastPaperScores={pastPaperScores}
+              onAddScore={(score) => {
+                const next = [...pastPaperScores, score];
+                setPastPaperScores(next);
+                dbSet('pastPaperScores', next);
+              }}
+              onImportAiSchedule={(tasks) => {
+                const next = [...schedule, ...tasks];
+                setSchedule(next);
+                dbSet('schedule', next);
+              }}
+            />
+          </div>
         )}
 
         {activeTab === 'games' && (
-          <GamesTab
-            language={settings.language}
-            bundle={adminBundle}
-            isAdmin={isAdmin}
-            onUpdateBundle={handleUpdateAdminBundle}
-            onPlaySound={triggerAlarmSound}
-          />
+          <div key="games" className="animate-tab-enter">
+            <GamesTab
+              language={settings.language}
+              bundle={adminBundle}
+              isAdmin={isAdmin}
+              onUpdateBundle={handleUpdateAdminBundle}
+              onPlaySound={triggerAlarmSound}
+            />
+          </div>
         )}
 
         {activeTab === 'settings' && (
-          <SettingsTab
-            settings={settings}
-            onUpdate={(next) => {
-              setSettings(next);
-              dbSet('settings', next);
-            }}
-            onLogout={async () => {
-              setSession(null);
-              await dbSet('userSession', null);
-            }}
-            onBackupImported={loadAllLocalData}
-          />
+          <div key="settings" className="animate-tab-enter">
+            <SettingsTab
+              settings={settings}
+              onUpdate={(next) => {
+                setSettings(next);
+                dbSet('settings', next);
+              }}
+              onLogout={async () => {
+                setSession(null);
+                await dbSet('userSession', null);
+              }}
+              onBackupImported={loadAllLocalData}
+            />
+          </div>
         )}
       </main>
 

@@ -32,6 +32,10 @@ export const metadata: Metadata = {
   },
   other: {
     'mobile-web-app-capable': 'yes',
+    'apple-mobile-web-app-capable': 'yes',
+    'apple-mobile-web-app-status-bar-style': 'black-translucent',
+    'full-screen': 'yes',
+    'browsermode': 'application',
   },
   icons: {
     icon: '/icons/icon-192.png',
@@ -44,13 +48,14 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  userScalable: false,
   viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
-      lang="si"
+      lang="en"
       suppressHydrationWarning
       className={`${jakarta.variable} ${inter.variable} ${poppins.variable} ${outfit.variable} ${jetbrains.variable} ${sinhalaSans.variable} ${abhaya.variable} ${sinhalaSerif.variable}`}
     >

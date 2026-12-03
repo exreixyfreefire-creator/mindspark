@@ -79,8 +79,12 @@ function doPost(e) {
     const u = body.user;
     const sheet = getOrCreateSheet(USERS_SHEET);
     const rows = sheet.getDataRange().getValues();
+    const incomingEmail = String(u.contact || '').trim().toLowerCase();
+
     for (let i = 1; i < rows.length; i++) {
-      if (rows[i][0] === u.id) {
+      const rowEmail = String(rows[i][2] || '').trim().toLowerCase();
+      const sameEmail = incomingEmail && incomingEmail !== '-' && rowEmail === incomingEmail;
+      if (rows[i][0] === u.id || sameEmail) {
         sheet.getRange(i + 1, 7).setValue(u.lastActiveAt || new Date().toISOString());
         return ContentService.createTextOutput(JSON.stringify({ updated: true }))
           .setMimeType(ContentService.MimeType.JSON);
@@ -91,7 +95,7 @@ function doPost(e) {
       u.name || 'Student',
       u.contact || '-',
       u.provider || 'google',
-      u.batch || '2026',
+      u.batch || '2027',
       u.stream || 'bio',
       u.lastActiveAt || new Date().toISOString(),
     ]);

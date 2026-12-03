@@ -1,4 +1,4 @@
-const CACHE_NAME = 'al-study-hub-pro-v2';
+const CACHE_NAME = 'mind-spark-pwa-v3';
 const PRECACHE_URLS = [
   '/',
   '/manifest.json',

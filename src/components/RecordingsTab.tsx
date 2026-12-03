@@ -11,9 +11,11 @@ import {
   Check,
   X,
   ShieldCheck,
+  Globe,
+  Play,
 } from 'lucide-react';
-import type { AdminContentBundle, Language } from '@/lib/types';
-import { DEFAULT_TELEGRAM_PORTAL_URL } from '@/lib/defaultTeachers';
+import type { AdminContentBundle, Language, TeacherProfile } from '@/lib/types';
+import { DEFAULT_TELEGRAM_PORTAL_URL, TEACHER_OFFICIAL_LINKS } from '@/lib/defaultTeachers';
 import { SUBJECT_META } from '@/lib/i18n';
 
 interface RecordingsTabProps {
@@ -21,6 +23,31 @@ interface RecordingsTabProps {
   bundle: AdminContentBundle;
   isAdmin: boolean;
   onUpdateBundle: (next: AdminContentBundle) => void;
+}
+
+function resolveTeacherLinks(tr: TeacherProfile): {
+  websiteName: string;
+  websiteUrl?: string;
+  youtubeUrl?: string;
+} {
+  const byId = TEACHER_OFFICIAL_LINKS[tr.id];
+  const lower = tr.name.toLowerCase();
+  let fallback = byId;
+  if (!fallback) {
+    if (lower.includes('amila')) fallback = TEACHER_OFFICIAL_LINKS['t-amila-chem'];
+    else if (lower.includes('anuradha')) fallback = TEACHER_OFFICIAL_LINKS['t-anuradha-phy'];
+    else if (lower.includes('dinesh') || lower.includes('muthugala'))
+      fallback = TEACHER_OFFICIAL_LINKS['t-dinesh-bio26'];
+    else if (lower.includes('sasanka') || lower.includes('sashanka'))
+      fallback = TEACHER_OFFICIAL_LINKS['t-sasanka-bio27'];
+    else if (lower.includes('ruwan') || lower.includes('darshana'))
+      fallback = TEACHER_OFFICIAL_LINKS['t-ruwan-maths27'];
+  }
+  return {
+    websiteName: tr.websiteName || fallback?.websiteName || 'Official Website',
+    websiteUrl: tr.websiteUrl || fallback?.websiteUrl,
+    youtubeUrl: tr.youtubeUrl || fallback?.youtubeUrl,
+  };
 }
 
 export default function RecordingsTab({
@@ -38,6 +65,7 @@ export default function RecordingsTab({
   const [editingPortal, setEditingPortal] = useState(false);
   const [draftUrl, setDraftUrl] = useState(portalUrl);
   const [draftNote, setDraftNote] = useState(portalNote);
+  const [selectedTeacher, setSelectedTeacher] = useState<TeacherProfile | null>(null);
 
   const handleSavePortal = () => {
     onUpdateBundle({
@@ -48,6 +76,8 @@ export default function RecordingsTab({
     setEditingPortal(false);
     setIframeKey((k) => k + 1);
   };
+
+  const selectedLinks = selectedTeacher ? resolveTeacherLinks(selectedTeacher) : null;
 
   return (
     <div className={expanded ? 'fixed inset-0 z-50 bg-slate-950 p-2 sm:p-4 flex flex-col gap-2' : 'space-y-4'}>
@@ -164,16 +194,18 @@ export default function RecordingsTab({
           !expanded && (
             <div className="space-y-2.5">
               <p className="text-xs text-slate-600 dark:text-slate-300">{portalNote}</p>
-              {/* Quick Teacher Channel Guide Strip */}
+              {/* Interactive Clickable Teacher Quick Links Strip */}
               <div className="flex flex-wrap gap-1.5">
                 {bundle.teachers.map((tr) => (
-                  <span
+                  <button
                     key={tr.id}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${SUBJECT_META[tr.subject].badgeBg}`}
+                    type="button"
+                    onClick={() => setSelectedTeacher(tr)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border cursor-pointer hover:shadow-md hover:-translate-y-0.5 ${SUBJECT_META[tr.subject].badgeBg}`}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${SUBJECT_META[tr.subject].dot}`} />
                     {tr.name}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -196,6 +228,69 @@ export default function RecordingsTab({
           allowFullScreen
         />
       </div>
+
+      {/* Teacher Quick Redirect Modal (YouTube & Official Website) */}
+      {selectedTeacher && selectedLinks && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setSelectedTeacher(null)}
+        >
+          <div
+            className="glass-card animate-modal-pop w-full max-w-sm rounded-3xl p-6 space-y-4 relative shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedTeacher(null)}
+              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-slate-200/60 dark:hover:bg-slate-800"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="space-y-1 pr-6">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${SUBJECT_META[selectedTeacher.subject].badgeBg}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${SUBJECT_META[selectedTeacher.subject].dot}`} />
+                {SUBJECT_META[selectedTeacher.subject].en}
+              </span>
+              <h3 className="text-lg font-extrabold tracking-tight">{selectedTeacher.name}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Choose an official link to open in a new tab
+              </p>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              {selectedLinks.youtubeUrl && (
+                <a
+                  href={selectedLinks.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 px-4 rounded-2xl bg-[#FF0000] hover:bg-[#dc0000] text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-md shadow-red-500/25"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  See On YouTube
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+              )}
+
+              {selectedLinks.websiteUrl && (
+                <a
+                  href={selectedLinks.websiteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-md shadow-sky-500/25"
+                >
+                  <Globe className="w-4 h-4" />
+                  Official Website ({selectedLinks.websiteName})
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

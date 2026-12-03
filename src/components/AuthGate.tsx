@@ -26,6 +26,8 @@ interface AuthGateProps {
 
 const REGISTERED_USERS_KEY = 'mindspark_registered_accounts_v1';
 const PENDING_SIGNUP_KEY = 'mindspark_pending_google_signup';
+const DUPLICATE_EMAIL_MSG =
+  'You have logged in before! So try another email or log in with your current email.';
 
 function getStoredAccounts(): Record<string, UserSession> {
   if (typeof window === 'undefined') return {};
@@ -67,6 +69,14 @@ function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
+function TikTokIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+    </svg>
+  );
+}
+
 export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [name, setName] = useState('');
@@ -103,6 +113,15 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       const pendingRaw = window.sessionStorage.getItem(PENDING_SIGNUP_KEY);
       if (pendingRaw) {
         window.sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+
+        // Block duplicate registration with an already registered email
+        const cloudExisting = await findUserProfileCloud(res.uid, res.email);
+        const localExisting = getStoredAccounts()[res.email.toLowerCase()];
+        if (cloudExisting || localExisting) {
+          setErrorMsg(DUPLICATE_EMAIL_MSG);
+          return;
+        }
+
         const pending = JSON.parse(pendingRaw) as {
           name: string;
           batch: StudentBatchYear;
@@ -135,7 +154,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
           trackUserAnalytics(updated);
           onAuthenticated(updated);
         } else {
-          setErrorMsg("ඔබේ ගිණුම තවම ලියාපදිංචි කර නැත. Can't Log In ? Register First.");
+          setErrorMsg("This Google account is not registered yet. Can't Log In? Register First.");
           setMode('login');
         }
       }
@@ -145,20 +164,20 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
   const handleGoogleSignUp = async () => {
     setErrorMsg(null);
     if (!name.trim() || name.trim().length < 2) {
-      setErrorMsg('කරුණාකර ඔබේ සම්පූර්ණ නම ඇතුළත් කරන්න (Please enter your name).');
+      setErrorMsg('Please enter your full name.');
       return;
     }
     if (!batch) {
-      setErrorMsg('කරුණාකර ඔබේ A/L Batch එක (2027 / 2028 / 2029) තෝරන්න.');
+      setErrorMsg('Please select your A/L Exam Batch (2027 / 2028 / 2029).');
       return;
     }
     if (!stream) {
-      setErrorMsg('කරුණාකර ඔබේ Stream එක (Biology හෝ Combined Maths) තෝරන්න.');
+      setErrorMsg('Please select your Subject Stream (Biology or Combined Maths).');
       return;
     }
     if (!isFirebaseConfigured) {
       setErrorMsg(
-        'Google Sign-In සක්‍රිය නැත: Vercel Environment Variables හි NEXT_PUBLIC_FIREBASE_* Keys 6 ඇතුළත් කර Redeploy කරන්න.'
+        'Google Sign-In is not configured. Please add NEXT_PUBLIC_FIREBASE_* keys in Vercel Environment Variables and redeploy.'
       );
       return;
     }
@@ -171,6 +190,14 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       );
       const res = await signInWithGoogleFirebase();
       window.sessionStorage.removeItem(PENDING_SIGNUP_KEY);
+
+      // Check if this email has already registered/logged in before
+      const cloudExisting = await findUserProfileCloud(res.uid, res.email);
+      const localExisting = getStoredAccounts()[res.email.toLowerCase()];
+      if (cloudExisting || localExisting) {
+        setErrorMsg(DUPLICATE_EMAIL_MSG);
+        return;
+      }
 
       const now = new Date().toISOString();
       const session: UserSession = {
@@ -194,10 +221,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       const msg = err instanceof Error ? err.message : 'Google Sign-Up cancelled';
       if (msg.includes('auth/unauthorized-domain')) {
         setErrorMsg(
-          'මෙම වෙබ් ඩොමේන් එක Firebase Console → Authentication → Settings → Authorized domains වෙත Add කරන්න.'
+          'Please add this domain to Firebase Console → Authentication → Settings → Authorized domains.'
         );
       } else if (msg.includes('popup-closed-by-user')) {
-        setErrorMsg('Google පිවිසුම් කවුළුව වසා දමන ලදී. Continue ලබා දීමට නැවත ඔබන්න.');
+        setErrorMsg('Google sign-in popup was closed. Please click again to continue.');
       } else {
         setErrorMsg(msg);
       }
@@ -210,7 +237,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
     setErrorMsg(null);
     if (!isFirebaseConfigured) {
       setErrorMsg(
-        'Google Sign-In සක්‍රිය නැත: Vercel Environment Variables හි NEXT_PUBLIC_FIREBASE_* Keys 6 ඇතුළත් කර Redeploy කරන්න.'
+        'Google Sign-In is not configured. Please add NEXT_PUBLIC_FIREBASE_* keys in Vercel Environment Variables and redeploy.'
       );
       return;
     }
@@ -224,7 +251,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       const existing = cloudExisting || localExisting;
 
       if (!existing) {
-        setErrorMsg("මෙම Google ගිණුම තවම ලියාපදිංචි කර නැත. Can't Log In ? Register First.");
+        setErrorMsg("This Google account is not registered yet. Can't Log In? Register First.");
         return;
       }
 
@@ -242,10 +269,10 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       const msg = err instanceof Error ? err.message : 'Google Log-In failed';
       if (msg.includes('auth/unauthorized-domain')) {
         setErrorMsg(
-          'මෙම වෙබ් ඩොමේන් එක Firebase Console → Authentication → Settings → Authorized domains වෙත Add කරන්න.'
+          'Please add this domain to Firebase Console → Authentication → Settings → Authorized domains.'
         );
       } else if (msg.includes('popup-closed-by-user')) {
-        setErrorMsg('Google පිවිසුම් කවුළුව වසා දමන ලදී. නැවත උත්සාහ කරන්න.');
+        setErrorMsg('Google sign-in popup was closed. Please try again.');
       } else {
         setErrorMsg(msg);
       }
@@ -266,7 +293,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       });
       const data = await res.json();
       if (!res.ok || !data.authenticated) {
-        setAdminError(data.error || 'වැරදි පරිශීලක නාමය හෝ මුරපදය');
+        setAdminError(data.error || 'Invalid admin username or password');
         return;
       }
       const now = new Date().toISOString();
@@ -282,7 +309,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         lastActiveAt: now,
       });
     } catch {
-      setAdminError('Admin සම්බන්ධතා දෝෂයකි');
+      setAdminError('Admin connection error');
     } finally {
       setLoading(false);
     }
@@ -293,29 +320,29 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
       <div className="w-full max-w-md my-auto space-y-6 animate-tab-enter">
         {/* Mind Spark Brand Header with MS Black & White Logo */}
         <div className="text-center space-y-2.5">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl overflow-hidden bg-black shadow-2xl ring-2 ring-white/20 animate-pulse-soft">
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl overflow-hidden bg-black shadow-2xl ring-2 ring-white/20 animate-float">
             <img src="/logo.png" alt="Mind Spark MS Logo" className="w-full h-full object-cover" />
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               MIND <span className="text-sky-500">SPARK</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
-              ශ්‍රී ලංකා උසස් පෙළ විද්‍යා හා ගණිත අධ්‍යයන වේදිකාව • 2027 / 2028 / 2029
+            <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 opacity-70 mt-1">
+              (Projects By Januzz)
             </p>
           </div>
         </div>
 
         {/* Auth Glass Card */}
-        <div className="glass-card rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl">
+        <div className="glass-card rounded-3xl p-6 sm:p-7 space-y-5 shadow-2xl animate-card-in">
           <div className="text-center space-y-1">
             <h2 className="text-lg font-bold">
               {mode === 'signup' ? 'Create Student Account' : 'Welcome Back to Mind Spark'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {mode === 'signup'
-                ? 'ඇතුළු වීමට පෙර ඔබේ නම, Batch එක සහ Stream එක අනිවාර්යයෙන්ම පුරවන්න'
-                : 'ඕනෑම උපාංගයකින් ඔබ ලියාපදිංචි වූ Google ගිණුමෙන් පිවිසෙන්න'}
+                ? 'Fill in your name, A/L batch, and stream before continuing'
+                : 'Sign in with your registered Google account from any device'}
             </p>
           </div>
 
@@ -323,12 +350,12 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-sky-500" /> ඔබේ නම (Your Name) *
+                  <User className="w-3.5 h-3.5 text-sky-500" /> Your Name *
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="උදා: කසුන් පෙරේරා"
+                  placeholder="Type your full name here"
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
@@ -419,7 +446,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </button>
 
               {errorMsg && (
-                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300 flex items-start gap-2">
+                <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-xs text-rose-600 dark:text-rose-300 flex items-start gap-2 animate-modal-pop">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{errorMsg}</span>
                 </div>
@@ -455,7 +482,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
               </button>
 
               {errorMsg && (
-                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
+                <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2 animate-modal-pop">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{errorMsg}</span>
                 </div>
@@ -463,7 +490,7 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
 
               <div className="pt-2 text-center border-t border-slate-200/60 dark:border-slate-800">
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Can&apos;t Log In ?{' '}
+                  Can&apos;t Log In?{' '}
                   <button
                     type="button"
                     onClick={() => {
@@ -490,6 +517,16 @@ export default function AuthGate({ onAuthenticated }: AuthGateProps) {
         >
           <WhatsAppIcon className="w-3.5 h-3.5" />
           Contact Admin Januzz
+        </a>
+
+        <a
+          href="https://www.tiktok.com/@projects.by.januz?_r=1&_t=ZS-9Bv622T3hl2"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-black hover:bg-neutral-900 text-white border border-white/15 shadow-sm"
+        >
+          <TikTokIcon className="w-3.5 h-3.5 text-white" />
+          Projects By Januzz
         </a>
 
         <button
