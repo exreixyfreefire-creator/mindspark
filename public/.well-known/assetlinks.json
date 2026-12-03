@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.mindspark_eosin.twa",
+        "sha256_cert_fingerprints": ["FB:A3:FA:B8:69:15:C1:E3:EF:22:B6:37:2B:7E:20:B4:63:CF:2C:12:DF:B2:4F:4D:60:6A:F9:2E:96:20:8C:0B"]
+      }
+    }]
